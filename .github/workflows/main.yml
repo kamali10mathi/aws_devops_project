@@ -25,16 +25,24 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ secrets.DOCKERHUB_USERNAME }}/aws-devops-project:latest
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/aws-devops-project:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/aws-devops-project:${{ github.sha }}
 
       - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
-          username: ec2-user
+          username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            sudo docker pull ${{ secrets.DOCKERHUB_USERNAME }}/aws-devops-project:latest
+            set -e
+            IMAGE="${{ secrets.DOCKERHUB_USERNAME }}/aws-devops-project:${{ github.sha }}"
+            sudo docker pull "$IMAGE"
             sudo docker stop web-app || true
             sudo docker rm web-app || true
-            sudo docker run -d --name web-app -p 80:80 --restart unless-stopped ${{ secrets.DOCKERHUB_USERNAME }}/aws-devops-project:latest
+            sudo docker run -d --name web-app -p 80:80 --restart unless-stopped "$IMAGE"
+            sleep 5
+            curl -f http://localhost:80/ > /dev/null
+            sudo docker image prune -f
+            
